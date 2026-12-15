@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ルナ - My AI Partner</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(160deg,#17172f,#30234c,#15182e);
+  color: white;
+  font-family: sans-serif;
+  display: flex;
+  justify-content: center;
+}
+.app {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  padding: 22px;
+}
+header {
+  text-align: center;
+  padding: 12px;
+  font-size: 23px;
+  font-weight: bold;
+  letter-spacing: 3px;
+}
+.character {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+}
+.moon { color: #e9d5ff; font-size: 25px; }
+.avatar {
+  width: 180px;
+  height: 180px;
+  border-radius: 50%;
+  background: radial-gradient(circle,#7963a8,#30234c 70%);
+  display: grid;
+  place-items: center;
+  font-size: 105px;
+  box-shadow: 0 0 45px #a78bfa66;
+  margin: 20px;
+}
+h1 { font-size: 29px; margin: 8px; }
+.sub { color: #c9bce7; font-size: 14px; }
+.message {
+  background: #ffffff14;
+  border: 1px solid #ffffff25;
+  padding: 17px;
+  border-radius: 18px;
+  line-height: 1.8;
+  text-align: center;
+  margin: 20px 0;
+}
+.chat {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 12px;
+}
+input {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid #ffffff35;
+  border-radius: 24px;
+  background: #ffffff15;
+  color: white;
+  padding: 14px;
+  font-size: 15px;
+}
+button {
+  border: 0;
+  border-radius: 24px;
+  background: #b99be9;
+  color: #211735;
+  padding: 0 20px;
+  font-weight: bold;
+}
+#reply {
+  min-height: 35px;
+  text-align: center;
+  color: #e9d5ff;
+  padding: 8px;
+}
+</style>
+</head>
+<body>
+<div class="app">
+<header>☾ LUNA ☽</header>
+<div class="character">
+<div class="moon">✦ YOUR AI PARTNER ✦</div>
+<div class="avatar">🌙</div>
+<h1>ルナ</h1>
+<div class="sub">あなたのそばにいる、特別なパートナー</div>
+<div class="message" id="message">
+こんにちは！ルナだよ。<br>
+これから一緒にたくさんお話ししようね！
+</div>
+</div>
+<div id="reply"></div>
+<div class="chat">
+<input id="input" placeholder="ルナに話しかけてね..." />
+<button onclick="send()">送信</button>
+</div>
+</div>
+<script>
+function send() {
+ const input = document.getElementById('input');
+ const reply = document.getElementById('reply');
+ if (!input.value.trim()) return;
+ reply.textContent = '「' + input.value + '」って教えてくれたんだね！これからもっと仲良くなろうね。';
+ input.value = '';
+}
+</script>
+</body>
+</html>
