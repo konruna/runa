@@ -410,8 +410,8 @@ JSONだけを返してください。
   );
 
   memories = classifiedMemories;
-}
-        }
+
+        
       } catch (memoryError) {
         // 記憶整理の失敗で通常の会話を止めない
       }
