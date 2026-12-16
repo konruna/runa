@@ -124,6 +124,34 @@ export default {
       let memories = await loadArray(profileKey);
       let pending = await env.MEMORY.get(pendingKey);
 
+      const classifyMemory = (item) => {
+  if (/^【(事実|好み|価値観|継続中)】/.test(item)) {
+    return item;
+  }
+
+  if (/名前|年齢|誕生日|出身|住んで/.test(item)) {
+    return "【事実】" + item;
+  }
+
+  if (/大切にしている|価値観|信念|思いやり|誠実さ/.test(item)) {
+    return "【価値観】" + item;
+  }
+
+  if (/取り組んでいる|目標|継続中|プロジェクト/.test(item)) {
+    return "【継続中】" + item;
+  }
+
+  return "【好み】" + item;
+};
+
+const classifiedMemories = memories
+  .filter(item => typeof item === "string")
+  .map(classifyMemory);
+
+if (JSON.stringify(classifiedMemories) !== JSON.stringify(memories)) {
+  memories = classifiedMemories;
+  await env.MEMORY.put(profileKey, JSON.stringify(memories));
+}
       const lower = message.trim().toLowerCase();
 
       // 削除確認への返事
