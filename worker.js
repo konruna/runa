@@ -243,8 +243,19 @@ JSON形式のみ：
 
       // 通常の会話
       const memoryText = memories.length
-        ? memories.map(item => "- " + item).join("\n")
-        : "まだ長期記憶はありません。";
+  ? memories.map(item => "- " + item).join("\n")
+  : "まだ長期記憶はありません。";
+
+const memoryGuide = `
+記憶を使うときは、次の観点からユーザーを理解してください。
+・事実：本人についての基本情報
+・好み：好きなこと、苦手なこと、会話や行動の好み
+・価値観：大切にしている考え方や判断基準
+・継続中：現在取り組んでいることや継続的な悩み
+
+本人が明言したことと、会話から推測できることは区別してください。
+推測を事実のように決めつけず、会話の流れに自然に活用してください。
+`;
 
       const response = await fetch(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
@@ -264,7 +275,11 @@ JSON形式のみ：
 ユーザーの長期記憶を自然に活用してください。
 
 【長期記憶】
-${memoryText}`
+${memoryText}
+
+【ユーザー理解の方針】
+${memoryGuide}
+`
               }]
             },
             contents: [
