@@ -467,16 +467,39 @@ const isValueCorrection =
   /(価値観|大切にしていること).*(訂正|変更|ではなく|じゃなくて|正しくは)/.test(message) ||
   /(訂正|変更|ではなく|じゃなくて|正しくは).*(価値観|大切にしていること)/.test(message);
 
-const protectedValues = isValueCorrection
-  ? []
-  : existingValues.filter(oldValue =>
-      !newMemories.includes(oldValue)
-    );
+const normalizeForCompare = (item) =>
+  item
+    .replace(/【価値観】/g, "")
+    .replace(/相手に言われたからやるのではなく/g, "")
+    .replace(/相手に言われたからではなく/g, "")
+    .replace(/自分で考えて行動してくれる/g, "自発的に考えて行動")
+    .replace(/自分で考えて行動する/g, "自発的に考えて行動")
+    .replace(/自発的な思いやりや姿勢/g, "")
+    .replace(/自発的に考えて行動/g, "自発的に考えて行動")
+    .replace(/思いやりや姿勢/g, "")
+    .replace(/相手が自分で考えて/g, "")
+    .replace(/（[^）]*）/g, "")
+    .replace(/[、。！？\s]/g, "")
+    .trim();
+const candidates = [
+  ...newMemories,
+  ...(isValueCorrection ? [] : existingValues)
+];
 
-const classifiedMemories = [
-  ...new Set([...newMemories, ...protectedValues])
-].slice(0, 40);
+const seen = new Set();
 
+const classifiedMemories = candidates
+  .filter(item => {
+    const key = item.startsWith("【価値観】")
+      ? "価値観:" + normalizeForCompare(item)
+      : item;
+
+    if (seen.has(key)) return false;
+
+    seen.add(key);
+    return true;
+  })
+  .slice(0, 40);
 await env.MEMORY.put(
   profileKey,
   JSON.stringify(classifiedMemories)
