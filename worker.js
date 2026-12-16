@@ -288,16 +288,76 @@ export default {
         return json({ reply });
       }
 
-      // 記憶一覧の表示
-      if (
-        /(何を覚えて|何を記憶|覚えていること|覚えてること|記憶一覧|記憶を見せて|記憶を確認)/.test(message)
-      ) {
-        const reply = memories.length
-          ? "今、私が長期記憶として覚えていることだよ！\n\n" +
-            memories.map((item, i) =>
+      // 記憶に関する質問かどうかを判定
+      const isMemoryQuestion =
+        /(何を覚えて|何を記憶|覚えていること|覚えてること|記憶一覧|記憶を見せて|記憶を確認|何を知ってる|何を知っている|について覚えて|について知ってる|について知っている)/.test(message);
+
+      // 全記憶を求めている質問かどうかを判定
+      const isAllMemoryQuestion =
+        /(私について|僕について|自分について|全部|すべて|全て|記憶一覧|一覧を見せて|全部見せて|すべて見せて|全て見せて)/.test(message) &&
+        /(覚えて|記憶|知ってる|知っている|見せて|確認)/.test(message);
+
+      // 記憶の質問に対して、該当する記憶だけを取り出す
+      if (isMemoryQuestion) {
+        if (!memories.length) {
+          const reply =
+            "まだ長期記憶には何も登録されていないよ。これから一緒に増やしていこうね！";
+
+          await saveHistory(history, message, reply);
+
+          return json({ reply });
+        }
+
+        let selectedMemories = [];
+
+        if (isAllMemoryQuestion) {
+          selectedMemories = memories;
+        } else {
+          const selection = await callGemini([{
+            role: "user",
+            parts: [{
+              text: `あなたは長期記憶の検索担当です。
+
+ユーザーの質問を読み、現在保存されている記憶の中から質問に直接関係するものだけを選んでください。
+
+【重要なルール】
+1. 質問に関係する記憶だけを選んでください。
+2. 関係のない記憶を混ぜないでください。
+3. 推測で記憶を作らないでください。
+4. 保存されている記憶の文章を一字一句そのまま返してください。
+5. 該当する記憶がなければ空配列にしてください。
+6. 質問が仕事についてなら、仕事に関係する記憶だけを選んでください。
+7. 質問が好きな動物についてなら、動物の好みに関係する記憶だけを選んでください。
+8. 質問が価値観についてなら、価値観に関係する記憶だけを選んでください。
+9. 質問の対象を広げて、全記憶を選ばないでください。
+
+【保存されている記憶】
+${JSON.stringify(memories)}
+
+【ユーザーの質問】
+${message}
+
+次のJSON形式だけで回答してください。
+{"targets":["保存されている記憶そのまま"]}`
+            }]
+          }]);
+
+          selectedMemories = Array.isArray(selection.targets)
+            ? [...new Set(
+                selection.targets.filter(item =>
+                  typeof item === "string" &&
+                  memories.includes(item)
+                )
+              )]
+            : [];
+        }
+
+        const reply = selectedMemories.length
+          ? "今、私が覚えている関連することだよ！\n\n" +
+            selectedMemories.map((item, i) =>
               `${i + 1}. ${item}`
             ).join("\n")
-          : "まだ長期記憶には何も登録されていないよ。これから一緒に増やしていこうね！";
+          : "ごめんね。その内容については、今の長期記憶には見つからなかったよ。";
 
         await saveHistory(history, message, reply);
 
