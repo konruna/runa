@@ -16,8 +16,46 @@ export default {
         }
       });
 
+    // Gemini通信の自動再試行
+    const fetchGeminiWithRetry = async (url, options) => {
+      const retryableStatuses = [429, 500, 502, 503, 504];
+      let lastError;
+
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const response = await fetch(url, options);
+
+          if (
+            !retryableStatuses.includes(response.status) ||
+            attempt === 2
+          ) {
+            return response;
+          }
+
+          await response.body?.cancel();
+
+          await new Promise(resolve =>
+            setTimeout(resolve, 1000 * (attempt + 1))
+          );
+
+        } catch (error) {
+          lastError = error;
+
+          if (attempt === 2) {
+            throw error;
+          }
+
+          await new Promise(resolve =>
+            setTimeout(resolve, 1000 * (attempt + 1))
+          );
+        }
+      }
+
+      throw lastError || new Error("Geminiへの接続に失敗しました");
+    };
+
     const callGemini = async (contents, systemText = "") => {
-      const response = await fetch(
+      const response = await fetchGeminiWithRetry(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         {
           method: "POST",
@@ -171,8 +209,7 @@ export default {
       let memories = await loadArray(profileKey);
       let pending = await env.MEMORY.get(pendingKey);
 
-      // 既存の記憶に分類を付ける。
-      // 内容そのものは変更しない。
+      // 既存の記憶に分類を付ける
       const migratedMemories = memories
         .filter(item => typeof item === "string")
         .map(classifyMemory)
@@ -347,7 +384,8 @@ JSON形式のみ：
 推測を事実のように決めつけず、会話の流れに自然に活用してください。
 `;
 
-      const response = await fetch(
+      // 通常会話も自動再試行を使う
+      const response = await fetchGeminiWithRetry(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         {
           method: "POST",
@@ -490,7 +528,6 @@ JSONだけを返してください。
           }]
         }]);
 
-        // 返却データの形式を確認
         if (
           updated &&
           Array.isArray(updated.additions) &&
@@ -507,7 +544,6 @@ JSONだけを返してください。
             item.newMemory.trim().length > 0
           )
         ) {
-          // 本人の発言に明確な訂正表現がある場合だけ置換を許可
           const explicitCorrection =
             /(訂正|変更|正しくは|間違い|ではなく|じゃなくて|じゃなく|ではない|ではありません|ではなくて|ではなくて、)/.test(message);
 
@@ -523,29 +559,23 @@ JSONだけを返してください。
             validReplacements.map(item => item.oldMemory)
           );
 
-          // 既存記憶は訂正対象以外すべて維持
           const remainingMemories = memories.filter(
             item => !replacedSet.has(item)
           );
 
-          // 新しい記憶を分類
           const additions = updated.additions
             .map(classifyMemory)
             .filter(Boolean);
 
-          // 訂正後の記憶を追加
           const replacementMemories =
             validReplacements.map(item => item.newMemory);
 
-          // 既存記憶・追加・訂正を統合
           const candidates = [
             ...remainingMemories,
             ...additions,
             ...replacementMemories
           ];
 
-          // 完全一致の重複だけを除外する。
-          // 意味が似ているだけの記憶は勝手に削除しない。
           const seen = new Set();
 
           const finalMemories = candidates.filter(item => {
@@ -555,7 +585,6 @@ JSONだけを返してください。
             return true;
           });
 
-          // 件数制限で既存記憶を失わない。
           await env.MEMORY.put(
             profileKey,
             JSON.stringify(finalMemories)
