@@ -375,17 +375,42 @@ JSONだけを返してください。
         }]);
 
         if (
-          Array.isArray(updated.memories) &&
-          updated.memories.every(item =>
-            typeof item === "string" && item.trim().length > 0
-          )
-        ) {
-          await env.MEMORY.put(
-            profileKey,
-            JSON.stringify(updated.memories.slice(0, 40))
-          );
+  Array.isArray(updated.memories) &&
+  updated.memories.every(item =>
+    typeof item === "string" && item.trim().length > 0
+  )
+) {
+  const classifyMemory = (item) => {
+    if (/^【(事実|好み|価値観|継続中)】/.test(item)) {
+      return item;
+    }
 
-          memories = updated.memories.slice(0, 40);
+    if (/名前|年齢|誕生日|出身|住んで/.test(item)) {
+      return "【事実】" + item;
+    }
+
+    if (/大切にしている|価値観|信念|思いやり|誠実さ/.test(item)) {
+      return "【価値観】" + item;
+    }
+
+    if (/取り組んでいる|目標|継続中|プロジェクト/.test(item)) {
+      return "【継続中】" + item;
+    }
+
+    return "【好み】" + item;
+  };
+
+  const classifiedMemories = [
+    ...new Set(updated.memories.map(classifyMemory))
+  ].slice(0, 40);
+
+  await env.MEMORY.put(
+    profileKey,
+    JSON.stringify(classifiedMemories)
+  );
+
+  memories = classifiedMemories;
+}
         }
       } catch (memoryError) {
         // 記憶整理の失敗で通常の会話を止めない
