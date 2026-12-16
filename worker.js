@@ -370,6 +370,7 @@ ${reply}
 4. 【継続中】
 現在取り組んでいる活動、長期的な目標、継続している課題。
 
+
 【最重要ルール】
 1. 既存の記憶は、分類を付け直す場合も含めて必ず維持してください。
 2. 新しい情報は内容に合った分類を付けて保存してください。
@@ -377,10 +378,15 @@ ${reply}
 4. 「覚えて」「記憶して」「今後は」と明示された情報は保存してください。
 5. 本人が明言した事実と、会話から推測した内容を混同しないでください。
 6. 推測だけの情報は事実や価値観として保存しないでください。
-7. 同じ内容を重複して保存しないでください。
+7. 同じ内容や意味が非常に近い記憶は重複させず、1件にまとめてください。
 8. 一時的な予定や短期的な感情は、原則として保存しないでください。
 9. 既存の記憶に分類がない場合も、内容を判断して分類を付けてください。
 10. 最大40件までにしてください。
+11. 【価値観】は特に重要な記憶として扱い、本人が明確に訂正または削除を希望しない限り、削除・弱体化・別の意味への変更をしないでください。
+12. 継続中のプロジェクトや目標は、最新の進捗に合わせて更新してください。ただし、過去の重要な経緯や決定事項は残してください。
+13. 新しい発言が既存の記憶と矛盾する場合、単なる一時的な発言なのか、明確な訂正なのかを慎重に判断してください。
+14. 判断できない場合は、既存の記憶を維持してください。
+15. 40件を超える場合は、一時的・重複した情報から整理し、重要な事実・好み・価値観・継続中の情報を優先してください。
 
 【分類の例】
 「ユーザーの名前はれん」
@@ -397,11 +403,31 @@ ${reply}
 最新発言：「好きな動物は猫じゃなくて犬に変更して」
 正しい結果：「【好み】好きな動物は犬」
 
+【重複整理の例】
+現在の記憶：
+「【好み】犬が好き」
+「【好み】好きな動物は犬」
+正しい結果：
+「【好み】好きな動物は犬」
+
+【継続中の情報の例】
+現在の記憶：「【継続中】AIパートナーのルナを制作している」
+最新発言：「ルナに長期記憶機能を実装できた」
+正しい結果：
+「【継続中】AIパートナーのルナを制作しており、長期記憶機能を実装済み」
+
 JSONだけを返してください。
-{"memories":["【事実】記憶1","【好み】記憶2"]}`
+{
+  "memories": [
+    "【事実】記憶1",
+    "【好み】記憶2",
+    "【価値観】記憶3",
+    "【継続中】記憶4"
+  ]
+}
+`
           }]
         }]);
-
         if (
   Array.isArray(updated.memories) &&
   updated.memories.every(item =>
@@ -428,14 +454,33 @@ JSONだけを返してください。
     return "【好み】" + item;
   };
 
-  const classifiedMemories = [
-    ...new Set(updated.memories.map(classifyMemory))
-  ].slice(0, 40);
+  const newMemories = [
+  ...new Set(updated.memories.map(classifyMemory))
+];
 
-  await env.MEMORY.put(
-    profileKey,
-    JSON.stringify(classifiedMemories)
-  );
+const existingValues = memories.filter(item =>
+  typeof item === "string" &&
+  item.startsWith("【価値観】")
+);
+
+const isValueCorrection =
+  /(価値観|大切にしていること).*(訂正|変更|ではなく|じゃなくて|正しくは)/.test(message) ||
+  /(訂正|変更|ではなく|じゃなくて|正しくは).*(価値観|大切にしていること)/.test(message);
+
+const protectedValues = isValueCorrection
+  ? []
+  : existingValues.filter(oldValue =>
+      !newMemories.includes(oldValue)
+    );
+
+const classifiedMemories = [
+  ...new Set([...newMemories, ...protectedValues])
+].slice(0, 40);
+
+await env.MEMORY.put(
+  profileKey,
+  JSON.stringify(classifiedMemories)
+);
 
     memories = classifiedMemories;
 
