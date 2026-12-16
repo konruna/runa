@@ -130,6 +130,14 @@ button:disabled {
 <script>
 const API_URL = "https://raspy-shadow-c68b.renfuru0507f.workers.dev";
 
+// このブラウザ専用の利用者IDを作成・保存
+let userId = localStorage.getItem("runa_user_id");
+
+if (!userId) {
+  userId = crypto.randomUUID();
+  localStorage.setItem("runa_user_id", userId);
+}
+
 async function send() {
   const input = document.getElementById("input");
   const reply = document.getElementById("reply");
@@ -150,7 +158,8 @@ async function send() {
         "Content-Type": "application/json"
       },
       body: JSON.stringify({
-        message: message
+        message: message,
+        userId: userId
       })
     });
 
