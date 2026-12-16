@@ -89,17 +89,23 @@ button {
   padding: 0 20px;
   font-weight: bold;
 }
+button:disabled {
+  opacity: 0.5;
+}
 #reply {
   min-height: 35px;
   text-align: center;
   color: #e9d5ff;
   padding: 8px;
+  line-height: 1.7;
+  white-space: pre-wrap;
 }
 </style>
 </head>
 <body>
 <div class="app">
 <header>☾ LUNA ☽</header>
+
 <div class="character">
 <div class="moon">✦ YOUR AI PARTNER ✦</div>
 <div class="avatar">
@@ -112,20 +118,65 @@ button {
 これから一緒にたくさんお話ししようね！
 </div>
 </div>
+
 <div id="reply"></div>
+
 <div class="chat">
 <input id="input" placeholder="ルナに話しかけてね..." />
-<button onclick="send()">送信</button>
+<button id="sendButton" onclick="send()">送信</button>
 </div>
 </div>
+
 <script>
-function send() {
- const input = document.getElementById('input');
- const reply = document.getElementById('reply');
- if (!input.value.trim()) return;
- reply.textContent = '「' + input.value + '」って教えてくれたんだね！これからもっと仲良くなろうね。';
- input.value = '';
+const API_URL = "https://raspy-shadow-c68b.renfuru0507f.workers.dev";
+
+async function send() {
+  const input = document.getElementById("input");
+  const reply = document.getElementById("reply");
+  const button = document.getElementById("sendButton");
+
+  const message = input.value.trim();
+
+  if (!message || button.disabled) return;
+
+  input.value = "";
+  reply.textContent = "ルナが考え中だよ…🌙";
+  button.disabled = true;
+
+  try {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: message
+      })
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.details || data.error || "通信に失敗しました");
+    }
+
+    reply.textContent = data.reply || "ごめんね、もう一度話しかけてね。";
+
+  } catch (error) {
+    reply.textContent =
+      "ごめんね、うまく接続できなかったみたい…。\n" +
+      error.message;
+  } finally {
+    button.disabled = false;
+    input.focus();
+  }
 }
+
+document.getElementById("input").addEventListener("keydown", function(event) {
+  if (event.key === "Enter") {
+    send();
+  }
+});
 </script>
 </body>
 </html>
