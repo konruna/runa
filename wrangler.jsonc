@@ -1,0 +1,12 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "raspy-shadow-c68b",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-08",
+  "kv_namespaces": [
+    {
+      "binding": "MEMORY",
+      "id": "a0fdd99a12d14d1289cb7ed29d213b47"
+    }
+  ]
+}
