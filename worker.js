@@ -295,12 +295,15 @@ ${memoryText}`
 
       await saveHistory(history, message, reply);
 
+      
       // 長期記憶の追加・修正
       try {
         const updated = await callGemini([{
           role: "user",
           parts: [{
-            text: `ユーザーの長期記憶を整理してください。
+            text: `あなたはユーザーの長期記憶を管理する担当です。
+
+必ず以下のルールに従ってください。
 
 【現在の記憶】
 ${JSON.stringify(memories)}
@@ -311,12 +314,21 @@ ${message}
 【ルナの返答】
 ${reply}
 
-好きなもの、趣味、仕事、大切な人、目標、継続的な好みなど、今後役立つ情報を保存してください。
-「覚えて」と頼まれた情報は特に優先してください。
-訂正や変更があれば古い情報を新しい情報に更新してください。
-一時的な話題、推測、冗談は保存しないでください。
-同じ内容は重複させず、最大40件までにしてください。
-既存の記憶も維持してください。
+【最重要ルール】
+1. ユーザーが「AではなくB」「AじゃなくてB」「Bに変更」「Bに訂正」と明確に伝えた場合、古いAの記憶を削除し、新しいBの記憶に置き換えてください。
+2. 「覚えて」「記憶して」「今後はB」と明示された情報は、テストという言葉が含まれていても保存対象にしてください。
+3. 明確な訂正がある場合、古い情報と新しい情報を同時に残してはいけません。
+4. 訂正対象以外の既存の記憶は必ず維持してください。
+5. 新しい情報は重複させないでください。
+6. 一時的な予定や推測だけの情報は保存しないでください。
+7. 最大40件までにしてください。
+
+【訂正の例】
+現在の記憶：「ユーザーの好きな動物は猫」
+最新発言：「好きな動物は猫じゃなくて犬に変更して覚えて」
+正しい結果：「ユーザーの好きな動物は犬」
+
+最新発言に明確な訂正があれば、必ず訂正後の情報を反映してください。
 
 JSONだけを返してください：
 {"memories":["記憶1","記憶2"]}`
@@ -325,16 +337,21 @@ JSONだけを返してください：
 
         if (
           Array.isArray(updated.memories) &&
-          updated.memories.every(item => typeof item === "string")
+          updated.memories.every(item =>
+            typeof item === "string" && item.trim().length > 0
+          )
         ) {
           await env.MEMORY.put(
             profileKey,
             JSON.stringify(updated.memories.slice(0, 40))
           );
+
+          memories = updated.memories.slice(0, 40);
         }
       } catch (memoryError) {
         // 記憶整理の失敗で通常の会話を止めない
       }
+
 
       return json({ reply });
 
