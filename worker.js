@@ -53,7 +53,9 @@ export default {
         ?.map(part => part.text || "")
         .join("");
 
-      if (!text) throw new Error("Geminiから応答がありません");
+      if (!text) {
+        throw new Error("Geminiから応答がありません");
+      }
 
       return JSON.parse(text);
     };
@@ -84,14 +86,18 @@ export default {
       const userId = body.userId;
 
       if (!message || typeof message !== "string") {
-        return json({ error: "メッセージを入力してね" }, 400);
+        return json({
+          error: "メッセージを入力してね"
+        }, 400);
       }
 
       if (
         typeof userId !== "string" ||
         !/^[a-zA-Z0-9_-]{1,100}$/.test(userId)
       ) {
-        return json({ error: "ユーザーIDが正しくありません" }, 400);
+        return json({
+          error: "ユーザーIDが正しくありません"
+        }, 400);
       }
 
       const chatKey = `chat:${userId}`;
@@ -100,6 +106,7 @@ export default {
 
       const loadArray = async key => {
         const saved = await env.MEMORY.get(key);
+
         if (!saved) return [];
 
         try {
@@ -110,54 +117,88 @@ export default {
         }
       };
 
-      const saveHistory = async (history, userMessage, assistantMessage) => {
+      const saveHistory = async (
+        history,
+        userMessage,
+        assistantMessage
+      ) => {
         const updated = [
           ...history,
-          { role: "user", parts: [{ text: userMessage }] },
-          { role: "model", parts: [{ text: assistantMessage }] }
+          {
+            role: "user",
+            parts: [{ text: userMessage }]
+          },
+          {
+            role: "model",
+            parts: [{ text: assistantMessage }]
+          }
         ].slice(-20);
 
-        await env.MEMORY.put(chatKey, JSON.stringify(updated));
+        await env.MEMORY.put(
+          chatKey,
+          JSON.stringify(updated)
+        );
+      };
+
+      const classifyMemory = item => {
+        if (
+          typeof item !== "string" ||
+          !item.trim()
+        ) {
+          return null;
+        }
+
+        if (/^【(事実|好み|価値観|継続中)】/.test(item)) {
+          return item;
+        }
+
+        if (/名前|年齢|誕生日|出身|住んで/.test(item)) {
+          return "【事実】" + item;
+        }
+
+        if (/大切にしている|価値観|信念|思いやり|誠実さ/.test(item)) {
+          return "【価値観】" + item;
+        }
+
+        if (/取り組んでいる|目標|継続中|プロジェクト/.test(item)) {
+          return "【継続中】" + item;
+        }
+
+        return "【好み】" + item;
       };
 
       let history = await loadArray(chatKey);
       let memories = await loadArray(profileKey);
       let pending = await env.MEMORY.get(pendingKey);
 
-      const classifyMemory = (item) => {
-  if (/^【(事実|好み|価値観|継続中)】/.test(item)) {
-    return item;
-  }
+      // 既存の記憶に分類を付ける。
+      // 内容そのものは変更しない。
+      const migratedMemories = memories
+        .filter(item => typeof item === "string")
+        .map(classifyMemory)
+        .filter(Boolean);
 
-  if (/名前|年齢|誕生日|出身|住んで/.test(item)) {
-    return "【事実】" + item;
-  }
+      if (
+        JSON.stringify(migratedMemories) !==
+        JSON.stringify(memories)
+      ) {
+        memories = migratedMemories;
 
-  if (/大切にしている|価値観|信念|思いやり|誠実さ/.test(item)) {
-    return "【価値観】" + item;
-  }
+        await env.MEMORY.put(
+          profileKey,
+          JSON.stringify(memories)
+        );
+      }
 
-  if (/取り組んでいる|目標|継続中|プロジェクト/.test(item)) {
-    return "【継続中】" + item;
-  }
-
-  return "【好み】" + item;
-};
-
-const classifiedMemories = memories
-  .filter(item => typeof item === "string")
-  .map(classifyMemory);
-
-if (JSON.stringify(classifiedMemories) !== JSON.stringify(memories)) {
-  memories = classifiedMemories;
-  await env.MEMORY.put(profileKey, JSON.stringify(memories));
-}
       const lower = message.trim().toLowerCase();
 
       // 削除確認への返事
       if (pending) {
-        const yes = /^(はい|うん|そう|いいよ|お願い|削除して|忘れていいよ|大丈夫|ok|yes|y)$/i.test(lower);
-        const no = /^(いいえ|いや|やめて|やっぱり残して|取り消し|キャンセル|削除しないで|no|n)$/i.test(lower);
+        const yes =
+          /^(はい|うん|そう|いいよ|お願い|削除して|忘れていいよ|大丈夫|ok|yes|y)$/i.test(lower);
+
+        const no =
+          /^(いいえ|いや|やめて|やっぱり残して|取り消し|キャンセル|削除しないで|no|n)$/i.test(lower);
 
         if (yes) {
           let targets = [];
@@ -169,7 +210,10 @@ if (JSON.stringify(classifiedMemories) !== JSON.stringify(memories)) {
           }
 
           const before = memories.length;
-          memories = memories.filter(item => !targets.includes(item));
+
+          memories = memories.filter(
+            item => !targets.includes(item)
+          );
 
           await env.MEMORY.put(
             profileKey,
@@ -178,19 +222,24 @@ if (JSON.stringify(classifiedMemories) !== JSON.stringify(memories)) {
 
           await env.MEMORY.delete(pendingKey);
 
-          const reply = before === memories.length
-            ? "ごめんね、対象の記憶が見つからなかったよ。"
-            : "わかったよ。確認してくれた記憶を削除したよ。ほかの大切な記憶は残してあるからね。";
+          const reply =
+            before === memories.length
+              ? "ごめんね、対象の記憶が見つからなかったよ。"
+              : "わかったよ。確認してくれた記憶を削除したよ。ほかの大切な記憶は残してあるからね。";
 
           await saveHistory(history, message, reply);
+
           return json({ reply });
         }
 
         if (no) {
           await env.MEMORY.delete(pendingKey);
 
-          const reply = "もちろん！その記憶は残しておくね。安心してね。";
+          const reply =
+            "もちろん！その記憶は残しておくね。安心してね。";
+
           await saveHistory(history, message, reply);
+
           return json({ reply });
         }
 
@@ -198,6 +247,7 @@ if (JSON.stringify(classifiedMemories) !== JSON.stringify(memories)) {
           "まだ削除していないよ。表示した記憶を削除してよければ「はい」、残すなら「いいえ」と答えてね。";
 
         await saveHistory(history, message, reply);
+
         return json({ reply });
       }
 
@@ -207,18 +257,26 @@ if (JSON.stringify(classifiedMemories) !== JSON.stringify(memories)) {
       ) {
         const reply = memories.length
           ? "今、私が長期記憶として覚えていることだよ！\n\n" +
-            memories.map((item, i) => `${i + 1}. ${item}`).join("\n")
+            memories.map((item, i) =>
+              `${i + 1}. ${item}`
+            ).join("\n")
           : "まだ長期記憶には何も登録されていないよ。これから一緒に増やしていこうね！";
 
         await saveHistory(history, message, reply);
+
         return json({ reply });
       }
 
       // 削除対象の確認
-      if (/(忘れて|記憶を消|記憶から削除|覚えないで|削除して)/.test(message)) {
+      if (
+        /(忘れて|記憶を消|記憶から削除|覚えないで|削除して)/.test(message)
+      ) {
         if (!memories.length) {
-          const reply = "今は削除できる長期記憶がないみたい。";
+          const reply =
+            "今は削除できる長期記憶がないみたい。";
+
           await saveHistory(history, message, reply);
+
           return json({ reply });
         }
 
@@ -242,15 +300,18 @@ JSON形式のみ：
         }]);
 
         const targets = Array.isArray(selection.targets)
-          ? selection.targets.filter(item =>
-              typeof item === "string" && memories.includes(item)
-            )
+          ? [...new Set(selection.targets.filter(item =>
+              typeof item === "string" &&
+              memories.includes(item)
+            ))]
           : [];
 
         if (!targets.length) {
           const reply =
             "どの記憶を忘れたいのか、まだ特定できなかったよ。忘れたい内容をもう少し具体的に教えてね。";
+
           await saveHistory(history, message, reply);
+
           return json({ reply });
         }
 
@@ -266,18 +327,19 @@ JSON形式のみ：
           "\n\n削除してよければ「はい」、残すなら「いいえ」と答えてね。確認が取れるまでは削除しないよ。";
 
         await saveHistory(history, message, reply);
+
         return json({ reply });
       }
 
       // 通常の会話
       const memoryText = memories.length
-  ? memories.map(item => "- " + item).join("\n")
-  : "まだ長期記憶はありません。";
+        ? memories.map(item => "- " + item).join("\n")
+        : "まだ長期記憶はありません。";
 
-const memoryGuide = `
+      const memoryGuide = `
 記憶を使うときは、次の観点からユーザーを理解してください。
 ・事実：本人についての基本情報
-・好み：好きなこと、苦手なこと、会話や行動の好み
+・好み：好きなもの、苦手なもの、会話や行動の好み
 ・価値観：大切にしている考え方や判断基準
 ・継続中：現在取り組んでいることや継続的な悩み
 
@@ -312,7 +374,10 @@ ${memoryGuide}
             },
             contents: [
               ...history,
-              { role: "user", parts: [{ text: message }] }
+              {
+                role: "user",
+                parts: [{ text: message }]
+              }
             ],
             generationConfig: {
               temperature: 0.8,
@@ -334,12 +399,12 @@ ${memoryGuide}
       const reply =
         result.candidates?.[0]?.content?.parts
           ?.map(part => part.text || "")
-          .join("") || "ごめんね、もう一度話しかけてね。";
+          .join("") ||
+        "ごめんね、もう一度話しかけてね。";
 
       await saveHistory(history, message, reply);
 
-      
-      // 長期記憶の追加・修正
+      // 長期記憶の追加・訂正
       try {
         const updated = await callGemini([{
           role: "user",
@@ -356,7 +421,7 @@ ${message}
 ${reply}
 
 【記憶の分類】
-すべての記憶を、次の4種類に分類してください。
+すべての記憶を次の4種類に分類してください。
 
 1. 【事実】
 名前、基本情報、本人についての確かな情報。
@@ -370,29 +435,27 @@ ${reply}
 4. 【継続中】
 現在取り組んでいる活動、長期的な目標、継続している課題。
 
-
 【最重要ルール】
-1. 既存の記憶は、分類を付け直す場合も含めて必ず維持してください。
-2. 新しい情報は内容に合った分類を付けて保存してください。
-3. ユーザーが明確に訂正した場合は、古い記憶を削除して新しい情報に置き換えてください。
-4. 「覚えて」「記憶して」「今後は」と明示された情報は保存してください。
-5. 本人が明言した事実と、会話から推測した内容を混同しないでください。
-6. 推測だけの情報は事実や価値観として保存しないでください。
-7. 同じ内容や意味が非常に近い記憶は重複させず、1件にまとめてください。
-8. 一時的な予定や短期的な感情は、原則として保存しないでください。
-9. 既存の記憶に分類がない場合も、内容を判断して分類を付けてください。
-10. 最大40件までにしてください。
-11. 【価値観】は特に重要な記憶として扱い、本人が明確に訂正または削除を希望しない限り、削除・弱体化・別の意味への変更をしないでください。
-12. 継続中のプロジェクトや目標は、最新の進捗に合わせて更新してください。ただし、過去の重要な経緯や決定事項は残してください。
-13. 新しい発言が既存の記憶と矛盾する場合、単なる一時的な発言なのか、明確な訂正なのかを慎重に判断してください。
-14. 判断できない場合は、既存の記憶を維持してください。
-15. 40件を超える場合は、一時的・重複した情報から整理し、重要な事実・好み・価値観・継続中の情報を優先してください。
+1. 既存の記憶を勝手に削除・変更しないでください。
+2. 新しい安定した情報だけを additions に入れてください。
+3. 一時的な予定や短期的な感情は原則保存しないでください。
+4. 推測を事実として保存しないでください。
+5. 同じ意味の記憶を新しく追加しないでください。
+6. 価値観は特に重要です。意味を弱めたり変更したりしないでください。
+7. 継続中のプロジェクトは重要な経緯を失わない形で扱ってください。
+8. 明確な訂正がある場合だけ replacements に入れてください。
+9. 訂正対象の oldMemory は現在の記憶から一字一句そのまま選んでください。
+10. newMemory には訂正後の内容を分類付きで記載してください。
+11. 単なる新情報の追加を訂正として扱わないでください。
+12. 判断に迷ったら replacements は空配列にしてください。
+13. additions には新しく追加する情報だけを入れてください。
+14. 現在の記憶全体を再出力する必要はありません。
 
 【分類の例】
 「ユーザーの名前はれん」
 →「【事実】ユーザーの名前はれん」
 
-「一度にたくさん説明されるより、一つずつ説明してほしい」
+「一つずつ順番に説明してほしい」
 →「【好み】一つずつ順番に説明してもらう方が好き」
 
 「自発的な思いやりを大切にしている」
@@ -401,117 +464,108 @@ ${reply}
 【訂正の例】
 現在の記憶：「【好み】好きな動物は猫」
 最新発言：「好きな動物は猫じゃなくて犬に変更して」
-正しい結果：「【好み】好きな動物は犬」
+replacements：
+{
+  "oldMemory": "【好み】好きな動物は猫",
+  "newMemory": "【好み】好きな動物は犬"
+}
 
-【重複整理の例】
-現在の記憶：
-「【好み】犬が好き」
-「【好み】好きな動物は犬」
-正しい結果：
-「【好み】好きな動物は犬」
-
-【継続中の情報の例】
-現在の記憶：「【継続中】AIパートナーのルナを制作している」
-最新発言：「ルナに長期記憶機能を実装できた」
-正しい結果：
-「【継続中】AIパートナーのルナを制作しており、長期記憶機能を実装済み」
-
+【返却形式】
 JSONだけを返してください。
 {
-  "memories": [
-    "【事実】記憶1",
-    "【好み】記憶2",
-    "【価値観】記憶3",
-    "【継続中】記憶4"
+  "additions": [
+    "【好み】新しい記憶"
+  ],
+  "replacements": [
+    {
+      "oldMemory": "【好み】古い記憶",
+      "newMemory": "【好み】訂正後の記憶"
+    }
   ]
 }
+
+追加がなければ additions は []。
+訂正がなければ replacements は []。
 `
           }]
         }]);
+
+        // 返却データの形式を確認
         if (
-  Array.isArray(updated.memories) &&
-  updated.memories.every(item =>
-    typeof item === "string" && item.trim().length > 0
-  )
-) {
-  const classifyMemory = (item) => {
-    if (/^【(事実|好み|価値観|継続中)】/.test(item)) {
-      return item;
-    }
+          updated &&
+          Array.isArray(updated.additions) &&
+          updated.additions.every(item =>
+            typeof item === "string" &&
+            item.trim().length > 0
+          ) &&
+          Array.isArray(updated.replacements) &&
+          updated.replacements.every(item =>
+            item &&
+            typeof item.oldMemory === "string" &&
+            typeof item.newMemory === "string" &&
+            item.oldMemory.trim().length > 0 &&
+            item.newMemory.trim().length > 0
+          )
+        ) {
+          // 本人の発言に明確な訂正表現がある場合だけ置換を許可
+          const explicitCorrection =
+            /(訂正|変更|正しくは|間違い|ではなく|じゃなくて|じゃなく|ではない|ではありません|ではなくて|ではなくて、)/.test(message);
 
-    if (/名前|年齢|誕生日|出身|住んで/.test(item)) {
-      return "【事実】" + item;
-    }
+          const validReplacements = explicitCorrection
+            ? updated.replacements.filter(item =>
+                memories.includes(item.oldMemory) &&
+                /^【(事実|好み|価値観|継続中)】/.test(item.newMemory) &&
+                item.oldMemory !== item.newMemory
+              )
+            : [];
 
-    if (/大切にしている|価値観|信念|思いやり|誠実さ/.test(item)) {
-      return "【価値観】" + item;
-    }
+          const replacedSet = new Set(
+            validReplacements.map(item => item.oldMemory)
+          );
 
-    if (/取り組んでいる|目標|継続中|プロジェクト/.test(item)) {
-      return "【継続中】" + item;
-    }
+          // 既存記憶は訂正対象以外すべて維持
+          const remainingMemories = memories.filter(
+            item => !replacedSet.has(item)
+          );
 
-    return "【好み】" + item;
-  };
+          // 新しい記憶を分類
+          const additions = updated.additions
+            .map(classifyMemory)
+            .filter(Boolean);
 
-  const newMemories = [
-  ...new Set(updated.memories.map(classifyMemory))
-];
+          // 訂正後の記憶を追加
+          const replacementMemories =
+            validReplacements.map(item => item.newMemory);
 
-const existingValues = memories.filter(item =>
-  typeof item === "string" &&
-  item.startsWith("【価値観】")
-);
+          // 既存記憶・追加・訂正を統合
+          const candidates = [
+            ...remainingMemories,
+            ...additions,
+            ...replacementMemories
+          ];
 
-const isValueCorrection =
-  /(価値観|大切にしていること).*(訂正|変更|ではなく|じゃなくて|正しくは)/.test(message) ||
-  /(訂正|変更|ではなく|じゃなくて|正しくは).*(価値観|大切にしていること)/.test(message);
+          // 完全一致の重複だけを除外する。
+          // 意味が似ているだけの記憶は勝手に削除しない。
+          const seen = new Set();
 
-const normalizeForCompare = (item) =>
-  item
-    .replace(/【価値観】/g, "")
-    .replace(/相手に言われたからやるのではなく/g, "")
-    .replace(/相手に言われたからではなく/g, "")
-    .replace(/自分で考えて行動してくれる/g, "自発的に考えて行動")
-    .replace(/自分で考えて行動する/g, "自発的に考えて行動")
-    .replace(/自発的な思いやりや姿勢/g, "")
-    .replace(/自発的に考えて行動/g, "自発的に考えて行動")
-    .replace(/思いやりや姿勢/g, "")
-    .replace(/相手が自分で考えて/g, "")
-    .replace(/（[^）]*）/g, "")
-    .replace(/[、。！？\s]/g, "")
-    .trim();
-const candidates = [
-  ...newMemories,
-  ...(isValueCorrection ? [] : existingValues)
-];
+          const finalMemories = candidates.filter(item => {
+            if (seen.has(item)) return false;
 
-const seen = new Set();
+            seen.add(item);
+            return true;
+          });
 
-const classifiedMemories = candidates
-  .filter(item => {
-    const key = item.startsWith("【価値観】")
-      ? "価値観:" + normalizeForCompare(item)
-      : item;
+          // 件数制限で既存記憶を失わない。
+          await env.MEMORY.put(
+            profileKey,
+            JSON.stringify(finalMemories)
+          );
 
-    if (seen.has(key)) return false;
-
-    seen.add(key);
-    return true;
-  })
-  .slice(0, 40);
-await env.MEMORY.put(
-  profileKey,
-  JSON.stringify(classifiedMemories)
-);
-
-    memories = classifiedMemories;
-
+          memories = finalMemories;
         }
       } catch (memoryError) {
         // 記憶整理の失敗で通常の会話を止めない
       }
-
 
       return json({ reply });
 
