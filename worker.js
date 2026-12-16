@@ -409,9 +409,9 @@ JSONだけを返してください。
     JSON.stringify(classifiedMemories)
   );
 
-  memories = classifiedMemories;
+    memories = classifiedMemories;
 
-        
+        }
       } catch (memoryError) {
         // 記憶整理の失敗で通常の会話を止めない
       }
