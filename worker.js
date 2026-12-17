@@ -205,6 +205,13 @@ export default {
         return "【好み】" + item;
       };
 
+      // 表示用にだけ分類ラベルを取り除く
+      // 保存されている元の記憶データは変更しない
+      const displayMemory = item =>
+        typeof item === "string"
+          ? item.replace(/^【(事実|好み|価値観|継続中)】\s*/, "")
+          : item;
+
       let history = await loadArray(chatKey);
       let memories = await loadArray(profileKey);
       let pending = await env.MEMORY.get(pendingKey);
@@ -355,7 +362,7 @@ ${message}
         const reply = selectedMemories.length
           ? "今、私が覚えている関連することだよ！\n\n" +
             selectedMemories.map((item, i) =>
-              `${i + 1}. ${item}`
+              `${i + 1}. ${displayMemory(item)}`
             ).join("\n")
           : "ごめんね。その内容については、今の長期記憶には見つからなかったよ。";
 
@@ -420,7 +427,7 @@ JSON形式のみ：
 
         const reply =
           "この記憶を削除していい？\n\n" +
-          targets.map(item => "・" + item).join("\n") +
+          targets.map(item => "・" + displayMemory(item)).join("\n") +
           "\n\n削除してよければ「はい」、残すなら「いいえ」と答えてね。確認が取れるまでは削除しないよ。";
 
         await saveHistory(history, message, reply);
@@ -428,9 +435,9 @@ JSON形式のみ：
         return json({ reply });
       }
 
-      // 通常の会話
+      // 通常の会話には分類ラベルを除いた記憶を渡す
       const memoryText = memories.length
-        ? memories.map(item => "- " + item).join("\n")
+        ? memories.map(item => "- " + displayMemory(item)).join("\n")
         : "まだ長期記憶はありません。";
 
       const memoryGuide = `
@@ -439,6 +446,10 @@ JSON形式のみ：
 ・好み：好きなもの、苦手なもの、会話や行動の好み
 ・価値観：大切にしている考え方や判断基準
 ・継続中：現在取り組んでいることや継続的な悩み
+
+これらは内部で記憶を整理するための分類です。
+分類名や分類ラベルをユーザーへの返答に表示したり、読み上げたりしないでください。
+記憶の内容だけを自然な日本語で会話に活用してください。
 
 本人が明言したことと、会話から推測できることは区別してください。
 推測を事実のように決めつけず、会話の流れに自然に活用してください。
