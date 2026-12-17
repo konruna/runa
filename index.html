@@ -75,6 +75,15 @@ header {
   display: block;
 }
 
+/* 口パーツ */
+.avatar .mouth-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* まばたき */
 .avatar .blink-overlay {
   position: absolute;
@@ -83,15 +92,6 @@ header {
   opacity: 0;
   pointer-events: none;
   transition: opacity 45ms linear;
-}
-
-/* 口パク */
-.avatar .mouth-overlay {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  opacity: 0;
-  pointer-events: none;
 }
 
 h1 {
@@ -210,7 +210,7 @@ button:disabled {
     >
 
     <img
-      src="無題1_20261218023641.png"
+      src="無題1_20261218025903.png"
       alt=""
       class="mouth-overlay"
       id="mouthOverlay"
@@ -259,6 +259,7 @@ if (!userId) {
 const mouthOverlay = document.getElementById("mouthOverlay");
 
 let mouthTimer = null;
+let mouthStopTimer = null;
 let mouthIsOpen = false;
 
 function startMouthAnimation() {
@@ -285,6 +286,11 @@ function stopMouthAnimation() {
   if (mouthTimer) {
     clearTimeout(mouthTimer);
     mouthTimer = null;
+  }
+
+  if (mouthStopTimer) {
+    clearTimeout(mouthStopTimer);
+    mouthStopTimer = null;
   }
 
   mouthIsOpen = false;
@@ -332,16 +338,15 @@ async function send() {
 
     reply.textContent = lunaReply;
 
-    // 返答を表示している間、口を動かす
+    // 返答中の口パク
     startMouthAnimation();
 
-    // 現段階では音声がないため、返答表示後に口パクを終了
     const speakingDuration = Math.min(
       Math.max(lunaReply.length * 100, 1200),
       8000
     );
 
-    setTimeout(() => {
+    mouthStopTimer = setTimeout(() => {
       stopMouthAnimation();
     }, speakingDuration);
 
@@ -351,6 +356,7 @@ async function send() {
     reply.textContent =
       "ごめんね、うまく接続できなかったみたい…。\n" +
       error.message;
+
   } finally {
     button.disabled = false;
     input.focus();
