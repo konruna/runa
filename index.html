@@ -54,6 +54,7 @@ header {
 }
 
 .avatar {
+  position: relative;
   width: 100%;
   max-width: 380px;
   aspect-ratio: 1280 / 670;
@@ -72,6 +73,15 @@ header {
   height: 100%;
   object-fit: contain;
   display: block;
+}
+
+.avatar .blink-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 45ms linear;
 }
 
 h1 {
@@ -167,6 +177,10 @@ button:disabled {
   .moon {
     animation: none;
   }
+
+  .avatar .blink-overlay {
+    transition: none;
+  }
 }
 </style>
 </head>
@@ -183,6 +197,13 @@ button:disabled {
     <img
       src="3E656141-9091-42D7-953C-19687537B186.jpeg"
       alt="ルナ"
+    >
+
+    <img
+      src="無題1_20261217222224.png"
+      alt=""
+      class="blink-overlay"
+      id="blinkOverlay"
     >
   </div>
 
@@ -265,6 +286,30 @@ document.getElementById("input").addEventListener("keydown", function(event) {
     send();
   }
 });
+
+// 自動まばたき
+const blinkOverlay = document.getElementById("blinkOverlay");
+
+function scheduleBlink() {
+  const delay = 2800 + Math.random() * 2700;
+
+  setTimeout(() => {
+    blinkOverlay.style.opacity = "1";
+
+    setTimeout(() => {
+      blinkOverlay.style.opacity = "0";
+      scheduleBlink();
+    }, 110);
+
+  }, delay);
+}
+
+if (
+  blinkOverlay &&
+  !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+) {
+  scheduleBlink();
+}
 </script>
 
 </body>
