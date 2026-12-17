@@ -75,13 +75,23 @@ header {
   display: block;
 }
 
+/* まばたき */
 .avatar .blink-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 45ms linear;
+}
+
+/* 口パク */
+.avatar .mouth-overlay {
   position: absolute;
   inset: 0;
   z-index: 1;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 45ms linear;
 }
 
 h1 {
@@ -200,6 +210,13 @@ button:disabled {
     >
 
     <img
+      src="無題1_20261218023641.png"
+      alt=""
+      class="mouth-overlay"
+      id="mouthOverlay"
+    >
+
+    <img
       src="無題1_20261217222224.png"
       alt=""
       class="blink-overlay"
@@ -238,6 +255,45 @@ if (!userId) {
   localStorage.setItem("runa_user_id", userId);
 }
 
+// 口パク制御
+const mouthOverlay = document.getElementById("mouthOverlay");
+
+let mouthTimer = null;
+let mouthIsOpen = false;
+
+function startMouthAnimation() {
+  if (!mouthOverlay) return;
+
+  stopMouthAnimation();
+
+  function moveMouth() {
+    mouthIsOpen = !mouthIsOpen;
+    mouthOverlay.style.opacity = mouthIsOpen ? "1" : "0";
+
+    mouthTimer = setTimeout(
+      moveMouth,
+      mouthIsOpen
+        ? 180 + Math.random() * 100
+        : 100 + Math.random() * 120
+    );
+  }
+
+  moveMouth();
+}
+
+function stopMouthAnimation() {
+  if (mouthTimer) {
+    clearTimeout(mouthTimer);
+    mouthTimer = null;
+  }
+
+  mouthIsOpen = false;
+
+  if (mouthOverlay) {
+    mouthOverlay.style.opacity = "0";
+  }
+}
+
 async function send() {
   const input = document.getElementById("input");
   const reply = document.getElementById("reply");
@@ -250,6 +306,8 @@ async function send() {
   input.value = "";
   reply.textContent = "ルナが考え中だよ…🌙";
   button.disabled = true;
+
+  stopMouthAnimation();
 
   try {
     const response = await fetch(API_URL, {
@@ -269,9 +327,27 @@ async function send() {
       throw new Error(data.details || data.error || "通信に失敗しました");
     }
 
-    reply.textContent = data.reply || "ごめんね、もう一度話しかけてね。";
+    const lunaReply =
+      data.reply || "ごめんね、もう一度話しかけてね。";
+
+    reply.textContent = lunaReply;
+
+    // 返答を表示している間、口を動かす
+    startMouthAnimation();
+
+    // 現段階では音声がないため、返答表示後に口パクを終了
+    const speakingDuration = Math.min(
+      Math.max(lunaReply.length * 100, 1200),
+      8000
+    );
+
+    setTimeout(() => {
+      stopMouthAnimation();
+    }, speakingDuration);
 
   } catch (error) {
+    stopMouthAnimation();
+
     reply.textContent =
       "ごめんね、うまく接続できなかったみたい…。\n" +
       error.message;
