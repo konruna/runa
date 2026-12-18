@@ -1,4 +1,3 @@
-
 export default {
   async fetch(request, env) {
     const corsHeaders = {
@@ -15,6 +14,73 @@ export default {
           "Content-Type": "application/json; charset=utf-8"
         }
       });
+
+    // ルナの返答に音声を追加する
+    // 音声生成に失敗しても、テキスト返答は必ず返す
+    const replyResponse = async reply => {
+      if (!env.ELEVENLABS_API_KEY) {
+        return json({ reply });
+      }
+
+      try {
+        const voiceId = "3fjRiFR1qpMZpeqXtmwX";
+
+        const audioResponse = await fetch(
+          `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
+          {
+            method: "POST",
+            headers: {
+              "xi-api-key": env.ELEVENLABS_API_KEY,
+              "Content-Type": "application/json",
+              "Accept": "audio/mpeg"
+            },
+            body: JSON.stringify({
+              text: reply,
+              model_id: "eleven_multilingual_v2",
+              voice_settings: {
+                stability: 0.5,
+                similarity_boost: 0.75,
+                style: 0.2,
+                use_speaker_boost: true
+              }
+            })
+          }
+        );
+
+        if (!audioResponse.ok) {
+          return json({
+            reply,
+            audioError: true
+          });
+        }
+
+        const audioBuffer = await audioResponse.arrayBuffer();
+        const bytes = new Uint8Array(audioBuffer);
+
+        // Uint8ArrayをBase64に変換
+        let binary = "";
+        const chunkSize = 0x8000;
+
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          const chunk = bytes.subarray(i, i + chunkSize);
+          binary += String.fromCharCode(...chunk);
+        }
+
+        const audioBase64 = btoa(binary);
+
+        return json({
+          reply,
+          audio: audioBase64,
+          audioType: "audio/mpeg"
+        });
+
+      } catch (error) {
+        return json({
+          reply,
+          audioError: true
+        });
+      }
+    };
 
     // Gemini通信の自動再試行
     const fetchGeminiWithRetry = async (url, options) => {
@@ -106,7 +172,8 @@ export default {
       return json({
         status: "Runa API is running",
         character: "Runa",
-        memory: Boolean(env.MEMORY)
+        memory: Boolean(env.MEMORY),
+        voice: Boolean(env.ELEVENLABS_API_KEY)
       });
     }
 
@@ -206,7 +273,6 @@ export default {
       };
 
       // 表示用にだけ分類ラベルを取り除く
-      // 保存されている元の記憶データは変更しない
       const displayMemory = item =>
         typeof item === "string"
           ? item.replace(/^【(事実|好み|価値観|継続中)】\s*/, "")
@@ -273,7 +339,7 @@ export default {
 
           await saveHistory(history, message, reply);
 
-          return json({ reply });
+          return await replyResponse(reply);
         }
 
         if (no) {
@@ -284,7 +350,7 @@ export default {
 
           await saveHistory(history, message, reply);
 
-          return json({ reply });
+          return await replyResponse(reply);
         }
 
         const reply =
@@ -292,7 +358,7 @@ export default {
 
         await saveHistory(history, message, reply);
 
-        return json({ reply });
+        return await replyResponse(reply);
       }
 
       // 記憶に関する質問かどうかを判定
@@ -312,7 +378,7 @@ export default {
 
           await saveHistory(history, message, reply);
 
-          return json({ reply });
+          return await replyResponse(reply);
         }
 
         let selectedMemories = [];
@@ -368,7 +434,7 @@ ${message}
 
         await saveHistory(history, message, reply);
 
-        return json({ reply });
+        return await replyResponse(reply);
       }
 
       // 削除対象の確認
@@ -381,7 +447,7 @@ ${message}
 
           await saveHistory(history, message, reply);
 
-          return json({ reply });
+          return await replyResponse(reply);
         }
 
         const selection = await callGemini([{
@@ -416,7 +482,7 @@ JSON形式のみ：
 
           await saveHistory(history, message, reply);
 
-          return json({ reply });
+          return await replyResponse(reply);
         }
 
         await env.MEMORY.put(
@@ -432,7 +498,7 @@ JSON形式のみ：
 
         await saveHistory(history, message, reply);
 
-        return json({ reply });
+        return await replyResponse(reply);
       }
 
       // 通常の会話には分類ラベルを除いた記憶を渡す
@@ -618,7 +684,6 @@ JSONだけを返してください。
             item.newMemory.trim().length > 0
           )
         ) {
-          // 自然な訂正表現も判定する
           const explicitCorrection =
             /(訂正|変更|正しくは|間違い|ではなく|じゃなく|ではない|ではありません|変わっ|変え|になった|にした|更新した|アップデートした)/.test(message);
 
@@ -671,7 +736,7 @@ JSONだけを返してください。
         // 記憶整理の失敗で通常の会話を止めない
       }
 
-      return json({ reply });
+      return await replyResponse(reply);
 
     } catch (error) {
       return json({
