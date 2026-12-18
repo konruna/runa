@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -153,6 +152,36 @@ button:disabled {
   white-space: pre-wrap;
 }
 
+/* 音声再生ボタン */
+.voice-control {
+  display: flex;
+  justify-content: center;
+  padding: 4px 0 14px;
+}
+
+#voiceButton {
+  display: none;
+  padding: 12px 24px;
+  border-radius: 24px;
+  background: #d8c2ff;
+  color: #211735;
+  font-size: 14px;
+  cursor: pointer;
+  box-shadow: 0 0 18px #a78bfa55;
+}
+
+#voiceButton:disabled {
+  opacity: 0.5;
+}
+
+#voiceStatus {
+  color: #c9bce7;
+  font-size: 12px;
+  text-align: center;
+  min-height: 18px;
+  padding-bottom: 8px;
+}
+
 @keyframes lunaFloat {
   0%, 100% {
     transform: translateY(0) scale(1);
@@ -238,6 +267,14 @@ button:disabled {
 
 <div id="reply"></div>
 
+<div class="voice-control">
+  <button id="voiceButton" onclick="playCurrentVoice()">
+    ▶ ルナの声を再生
+  </button>
+</div>
+
+<div id="voiceStatus"></div>
+
 <div class="chat">
   <input id="input" placeholder="ルナに話しかけてね..." />
   <button id="sendButton" onclick="send()">送信</button>
@@ -255,11 +292,15 @@ if (!userId) {
   localStorage.setItem("runa_user_id", userId);
 }
 
+// 音声関連
+let currentAudio = null;
+let currentAudioUrl = null;
+let currentAudioBase64 = null;
+
 // 口パク制御
 const mouthOverlay = document.getElementById("mouthOverlay");
 
 let mouthTimer = null;
-let mouthStopTimer = null;
 let mouthIsOpen = false;
 
 function startMouthAnimation() {
@@ -288,11 +329,6 @@ function stopMouthAnimation() {
     mouthTimer = null;
   }
 
-  if (mouthStopTimer) {
-    clearTimeout(mouthStopTimer);
-    mouthStopTimer = null;
-  }
-
   mouthIsOpen = false;
 
   if (mouthOverlay) {
@@ -300,10 +336,108 @@ function stopMouthAnimation() {
   }
 }
 
+// 現在の音声を停止
+function stopCurrentVoice() {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio.onplay = null;
+    currentAudio.onended = null;
+    currentAudio.onerror = null;
+    currentAudio.onpause = null;
+    currentAudio.src = "";
+    currentAudio = null;
+  }
+
+  if (currentAudioUrl) {
+    URL.revokeObjectURL(currentAudioUrl);
+    currentAudioUrl = null;
+  }
+
+  stopMouthAnimation();
+}
+
+// Base64音声を再生できる形にする
+function prepareVoice(base64) {
+  stopCurrentVoice();
+
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  const blob = new Blob(
+    [bytes],
+    { type: "audio/mpeg" }
+  );
+
+  currentAudioUrl = URL.createObjectURL(blob);
+  currentAudio = new Audio(currentAudioUrl);
+
+  currentAudio.onplay = () => {
+    document.getElementById("voiceStatus").textContent =
+      "ルナがお話し中だよ…🌙";
+
+    document.getElementById("voiceButton").textContent =
+      "▶ 再生中";
+
+    startMouthAnimation();
+  };
+
+  currentAudio.onended = () => {
+    stopMouthAnimation();
+
+    document.getElementById("voiceStatus").textContent =
+      "お話しが終わったよ🌙";
+
+    document.getElementById("voiceButton").textContent =
+      "▶ もう一度再生";
+  };
+
+  currentAudio.onerror = () => {
+    stopMouthAnimation();
+
+    document.getElementById("voiceStatus").textContent =
+      "音声を再生できなかったみたい…";
+  };
+
+  currentAudio.onpause = () => {
+    if (
+      currentAudio &&
+      !currentAudio.ended
+    ) {
+      stopMouthAnimation();
+
+      document.getElementById("voiceStatus").textContent =
+        "音声を一時停止中だよ";
+    }
+  };
+}
+
+// 音声再生ボタン
+async function playCurrentVoice() {
+  if (!currentAudio) return;
+
+  try {
+    if (currentAudio.paused) {
+      await currentAudio.play();
+    } else {
+      currentAudio.pause();
+    }
+  } catch (error) {
+    document.getElementById("voiceStatus").textContent =
+      "再生できなかったよ。もう一度押してみてね。";
+  }
+}
+
+// メッセージ送信
 async function send() {
   const input = document.getElementById("input");
   const reply = document.getElementById("reply");
   const button = document.getElementById("sendButton");
+  const voiceButton = document.getElementById("voiceButton");
+  const voiceStatus = document.getElementById("voiceStatus");
 
   const message = input.value.trim();
 
@@ -311,9 +445,13 @@ async function send() {
 
   input.value = "";
   reply.textContent = "ルナが考え中だよ…🌙";
-  button.disabled = true;
 
-  stopMouthAnimation();
+  button.disabled = true;
+  voiceButton.style.display = "none";
+  voiceStatus.textContent = "";
+
+  currentAudioBase64 = null;
+  stopCurrentVoice();
 
   try {
     const response = await fetch(API_URL, {
@@ -330,7 +468,11 @@ async function send() {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(data.details || data.error || "通信に失敗しました");
+      throw new Error(
+        data.details ||
+        data.error ||
+        "通信に失敗しました"
+      );
     }
 
     const lunaReply =
@@ -338,24 +480,44 @@ async function send() {
 
     reply.textContent = lunaReply;
 
-    // 返答中の口パク
-    startMouthAnimation();
+    // 音声が返ってきた場合
+    if (
+      typeof data.audio === "string" &&
+      data.audio.length > 0
+    ) {
+      currentAudioBase64 = data.audio;
 
-    const speakingDuration = Math.min(
-      Math.max(lunaReply.length * 100, 1200),
-      8000
-    );
+      prepareVoice(currentAudioBase64);
 
-    mouthStopTimer = setTimeout(() => {
+      voiceButton.style.display = "inline-block";
+      voiceButton.textContent = "▶ ルナの声を再生";
+
+      voiceStatus.textContent =
+        "音声を準備できたよ。再生できない場合はボタンを押してね。";
+
+      // 自動再生を試す
+      try {
+        await currentAudio.play();
+      } catch (error) {
+        voiceStatus.textContent =
+          "自動再生できなかったので、ボタンを押してね🌙";
+      }
+
+    } else {
       stopMouthAnimation();
-    }, speakingDuration);
+
+      voiceStatus.textContent =
+        "今回は文字でお返事するね。";
+    }
 
   } catch (error) {
-    stopMouthAnimation();
+    stopCurrentVoice();
 
     reply.textContent =
       "ごめんね、うまく接続できなかったみたい…。\n" +
       error.message;
+
+    voiceStatus.textContent = "";
 
   } finally {
     button.disabled = false;
@@ -363,11 +525,15 @@ async function send() {
   }
 }
 
-document.getElementById("input").addEventListener("keydown", function(event) {
-  if (event.key === "Enter") {
-    send();
+// Enterキーで送信
+document.getElementById("input").addEventListener(
+  "keydown",
+  function(event) {
+    if (event.key === "Enter") {
+      send();
+    }
   }
-});
+);
 
 // 自動まばたき
 const blinkOverlay = document.getElementById("blinkOverlay");
