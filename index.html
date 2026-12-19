@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="ja">
 <head>
@@ -179,7 +180,10 @@ button:disabled {
   font-size: 12px;
   text-align: center;
   min-height: 18px;
-  padding-bottom: 8px;
+  padding: 0 4px 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
 }
 
 @keyframes lunaFloat {
@@ -506,8 +510,20 @@ async function send() {
     } else {
       stopMouthAnimation();
 
-      voiceStatus.textContent =
-        "今回は文字でお返事するね。";
+      if (data.audioError) {
+        const status = Number(data.audioStatus || 0);
+        const details = String(
+          data.audioDetails || "詳細情報がありません"
+        ).slice(0, 1000);
+
+        voiceStatus.textContent = status
+          ? `音声生成エラー（HTTP ${status}）\n${details}`
+          : `音声生成エラー\n${details}`;
+
+      } else {
+        voiceStatus.textContent =
+          "今回は文字でお返事するね。";
+      }
     }
 
   } catch (error) {
