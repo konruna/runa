@@ -29,7 +29,8 @@ export default {
       }
 
       try {
-        const voiceId = "3fjRiFR1qpMZpeqXtmwX";
+       const voiceId = "3pv3zuMwia2P8Elji708";
+
 
         const audioResponse = await fetch(
           `https://api.elevenlabs.io/v1/text-to-speech/${voiceId}?output_format=mp3_44100_128`,
