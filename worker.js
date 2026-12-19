@@ -1,3 +1,4 @@
+
 export default {
   async fetch(request, env) {
     const corsHeaders = {
@@ -19,7 +20,12 @@ export default {
     // 音声生成に失敗しても、テキスト返答は必ず返す
     const replyResponse = async reply => {
       if (!env.ELEVENLABS_API_KEY) {
-        return json({ reply });
+        return json({
+          reply,
+          audioError: true,
+          audioStatus: 0,
+          audioDetails: "ELEVENLABS_API_KEY が設定されていません"
+        });
       }
 
       try {
@@ -48,9 +54,13 @@ export default {
         );
 
         if (!audioResponse.ok) {
+          const errorText = await audioResponse.text();
+
           return json({
             reply,
-            audioError: true
+            audioError: true,
+            audioStatus: audioResponse.status,
+            audioDetails: errorText.slice(0, 1000)
           });
         }
 
@@ -77,7 +87,11 @@ export default {
       } catch (error) {
         return json({
           reply,
-          audioError: true
+          audioError: true,
+          audioStatus: 0,
+          audioDetails: String(
+            error?.message || error
+          ).slice(0, 1000)
         });
       }
     };
